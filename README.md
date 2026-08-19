@@ -50,7 +50,7 @@ All machine-scoped: a workspace you open cannot change them.
 | `graceTicks` | `12` | Failed checks to wait out before reloading. Counted in checks, not seconds, so sleeping through them does not skip them. |
 | `healthTimeoutMs` | `10000` | A slower check is inconclusive, not failed — a dead channel refuses at once, so a slow one means a busy remote. |
 | `hostProbeTimeoutMs` | `8000` | Cap on the host probe. |
-| `reloadWhenDirty` | `false` | Reload even with unsaved editors. Leave off. |
+| `reloadWhenDirty` | `true` | Reload even with unsaved editors — VS Code backs them up before a reload and restores them after. Set to `false` to be asked first, which is the right call if `files.hotExit` is `off`. |
 | `promptBeforeReload` | `false` | Always ask, even with nothing unsaved. |
 | `hostProbeCommand` | `""` | Replaces the default probe. `${host}` and `${port}` are substituted and shell-quoted. Empty means `ssh -o BatchMode=yes -o ConnectTimeout=5 <host> true`. |
 
@@ -84,8 +84,10 @@ A measured run, with the host taken away and given back:
 Eleven seconds from "the host is back" to a working window, and the error dialog
 goes with the reload. No clicks.
 
-With unsaved changes it asks instead of reloading, and asks **once**; dismissing
-means no until you run **Resume Watching This Window**.
+Unsaved editors do not hold this up: the reload keeps the window, so VS Code
+restores them from its backups. Set `reloadWhenDirty` to `false` to be asked
+first instead — it then asks **once**, and dismissing means no until you run
+**Resume Watching This Window**.
 
 ## How it decides
 
@@ -100,8 +102,9 @@ Every few seconds, in Remote-SSH windows only:
    VS Code treats that as fatal and never retries.
 3. **Is the host actually up?** A reload spends the one connection attempt VS
    Code will not retry, so it is not spent on a host that cannot answer.
-4. **Would a reload cost anything?** Unsaved changes turn the reload into a
-   question.
+4. **Would a reload cost anything?** Normally no — the window survives it and VS
+   Code restores unsaved editors from its backups. With `reloadWhenDirty` off,
+   unsaved changes turn the reload into a question instead.
 
 ## Troubleshooting
 
@@ -132,8 +135,8 @@ construction, no pid.
 
 **When a reload is warranted.** Remreload reloads as soon as a connectivity
 command succeeds, by default `ping google.com`. This one waits out a grace
-period, probes the actual host, refuses to discard unsaved work, and asks at most
-once.
+period and probes the actual host first, and can be told to ask before touching a
+window with unsaved work — asking at most once.
 
 ## Development
 

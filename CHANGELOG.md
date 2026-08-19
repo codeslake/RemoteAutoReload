@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0
+
+**`remoteAutoReload.reloadWhenDirty` now defaults to `true`.** Unsaved editors no
+longer turn a recovery into a question. VS Code's backup tracker backs up every
+modified working copy when the shutdown reason is `RELOAD` — unconditionally,
+whatever `files.hotExit` is set to, as long as it is not `off` — and restores
+them once the window comes back. The prompt was guarding against a loss that does
+not happen, at the price of an outage that sat there until someone answered it.
+
+Set it back to `false` to keep being asked. Do that if you run with
+`"files.hotExit": "off"`, which is the one configuration where those backups are
+not taken.
+
 ## 0.2.0
 
 **Removed `remoteAutoReload.enabled`.** VS Code already ships per-extension

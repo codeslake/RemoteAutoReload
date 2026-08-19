@@ -27,7 +27,7 @@ function settings() {
 		hostProbeCommand: c.get<string>('hostProbeCommand', ''),
 		policy: {
 			graceTicks: c.get<number>('graceTicks', 12),
-			reloadWhenDirty: c.get<boolean>('reloadWhenDirty', false),
+			reloadWhenDirty: c.get<boolean>('reloadWhenDirty', true),
 			promptBeforeReload: c.get<boolean>('promptBeforeReload', false),
 		} satisfies Config,
 	};

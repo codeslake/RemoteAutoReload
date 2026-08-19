@@ -2,7 +2,7 @@
 	"name": "remote-auto-reload",
 	"displayName": "RemoteAutoReload",
 	"description": "Reloads a Remote-SSH window once its host is reachable again, so you stop clicking Retry after every VPN drop, sleep, and network change.",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"publisher": "codeslake",
 	"license": "MIT",
 	"icon": "icon.png",
@@ -97,9 +97,9 @@
 				},
 				"remoteAutoReload.reloadWhenDirty": {
 					"type": "boolean",
-					"default": false,
+					"default": true,
 					"scope": "machine",
-					"markdownDescription": "Reload even when there are unsaved editors. Off by default: with unsaved changes the extension shows a notification and lets you decide, so a reload can never discard your work."
+					"markdownDescription": "Reload even when there are unsaved editors. On by default: VS Code backs up every unsaved editor before a reload and restores it afterwards. Turn this off to be asked first instead — worth doing if you have set `#files.hotExit#` to `off`, the one case where those backups are not taken."
 				},
 				"remoteAutoReload.promptBeforeReload": {
 					"type": "boolean",

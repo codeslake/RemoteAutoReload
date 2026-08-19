@@ -71,7 +71,14 @@ export interface Config {
 	 * merely slept through it, reloading before core got a single attempt.
 	 */
 	graceTicks: number;
-	/** Reload even with unsaved editors. Off by default: the user's work wins. */
+	/**
+	 * Reload even with unsaved editors. On by default: VS Code's backup tracker
+	 * backs up every modified working copy when the shutdown reason is `RELOAD`,
+	 * unconditionally, and restores them on the other side — so the prompt this
+	 * skips was guarding against a loss that does not happen. `files.hotExit:
+	 * "off"` is the one setting that disables those backups; turning this off is
+	 * the answer there.
+	 */
 	reloadWhenDirty: boolean;
 	/** Ask first even when nothing is unsaved. */
 	promptBeforeReload: boolean;
