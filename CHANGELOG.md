@@ -2,6 +2,23 @@
 
 ## 0.3.0
 
+**Fixed: a window was reloaded a second time, one second after it came back.**
+This extension runs in the local extension host, which is up about a second
+after a window opens, while resolving the remote authority takes around nine.
+Until it lands, `workspace.fs` refuses exactly as a dead channel does — so the
+first observation of a perfectly healthy window read as "this one never
+connected", and a window that never connected was reloaded at once. Every
+recovery therefore cost two reloads, the second landing on a window that was a
+second into rebuilding itself.
+
+Measured on this machine: six of the eight reloads over two days were this,
+each one to the second — `Watching <host>` at `21:21:37`, `host reachable,
+reloading` at `21:21:38`.
+
+A window with nothing connected still skips the reconnect grace, which is meant
+for windows VS Code is retrying, but now waits four observations first: longer
+than a connection that succeeds, shorter than VS Code's own ~32s verdict.
+
 **`remoteAutoReload.reloadWhenDirty` now defaults to `true`.** Unsaved editors no
 longer turn a recovery into a question. VS Code's backup tracker backs up every
 modified working copy when the shutdown reason is `RELOAD` — unconditionally,
