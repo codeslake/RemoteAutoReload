@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-	CONNECTING_TICKS,
 	INITIAL,
 	applyCommand,
 	tick,
@@ -88,36 +87,39 @@ test('a brief outage does not reload: the window is given the grace period to he
 	assert.equal(calls.hostReachable, 0, 'the host is not probed until the grace period is spent');
 });
 
-test('a window that never connected does not wait out the full grace period', async () => {
+test('a window that never connected does not wait out the grace period', async () => {
 	// A window whose FIRST resolve failed is the case this extension exists for:
 	// VS Code turns that failure into a fatal error and never retries, so the
-	// three-hour reconnect grace buys nothing. It still waits CONNECTING_TICKS,
-	// because a resolve in flight refuses the probe exactly like a failed one.
-	// A grace like the shipped default, to show this window does not serve it.
+	// reconnect grace buys nothing. A refusal here can only come from a resolve
+	// that has already concluded (see the in-flight test below).
 	const config: Config = { ...CONFIG, graceTicks: 12 };
 
-	const waiting = await run(INITIAL, probes({ health: 'unhealthy' }), CONNECTING_TICKS, config);
-	assert.equal(reloads(waiting.actions).length, 0, 'not while the first connection may still land');
+	const { state, actions } = await run(INITIAL, probes({ health: 'unhealthy' }), 1, config);
 
-	const { state, actions } = await run(waiting.state, probes({ health: 'unhealthy' }), 1, config);
-	assert.ok(CONNECTING_TICKS + 1 < config.graceTicks, 'and still well short of the reconnect grace');
-	assert.equal(actions[0]?.kind, 'reload');
+	assert.equal(actions[0]?.kind, 'reload', 'reload on the first refusal once the host answers');
 	assert.deepEqual(state, { kind: 'reloadPending' } satisfies State);
 });
 
-test('a window whose first connection is still in flight is not reloaded out from under itself', async () => {
-	// The field bug this guards: a UI extension activates in the local extension
-	// host about a second after the window opens, while resolving the remote
-	// authority takes ~9s. Until it lands, `workspace.fs` refuses — identical to
-	// a dead channel. Reloading there cancels the connection that was about to
-	// succeed and drops the replacement window onto a half-built one.
-	const connecting = await run(INITIAL, probes({ health: 'unhealthy' }), 2);
-	assert.equal(reloads(connecting.actions).length, 0);
+test('a first connection still in flight is held, however long it takes', async () => {
+	// The extension is activated on onResolveRemoteAuthority, so it is alive for
+	// the whole resolve. While the resolve runs, VS Code parks every
+	// `vscode-remote` file call on the connection (the provider joins
+	// `getRawEnvironment()`), so the probe times out: 'unknown', not a refusal.
+	// Measured successful resolves run to 314s, so this must hold indefinitely
+	// rather than race a clock.
+	const { probes: p, calls } = countingProbes({ health: 'unknown' });
 
-	const { state, actions } = await run(connecting.state, probes({ health: 'healthy' }), 1);
+	const inFlight = await run(INITIAL, p, 100);
 
-	assert.equal(reloads(actions).length, 0, 'the connection landed; there was nothing to fix');
-	assert.deepEqual(state, { kind: 'healthy' } satisfies State);
+	assert.equal(reloads(inFlight.actions).length, 0, 'a slow resolve is not cancelled');
+	assert.equal(calls.hostReachable, 0, 'nothing is judged until the resolve concludes');
+	assert.deepEqual(inFlight.state, INITIAL);
+
+	const landed = await run(inFlight.state, probes({ health: 'healthy' }), 1);
+	assert.deepEqual(landed.state, { kind: 'healthy' } satisfies State);
+
+	const failed = await run(inFlight.state, probes({ health: 'unhealthy' }), 1);
+	assert.equal(failed.actions[0]?.kind, 'reload', 'a resolve that failed is retried once the host answers');
 });
 
 test('a window that was connected still waits: that outage may heal itself', async () => {
@@ -350,7 +352,7 @@ test('a host probe that fails counts as unreachable, not as an error', async () 
 
 test('graceTicks 0 reloads on the first unhealthy observation', async () => {
 	// From CONNECTED: graceTicks governs a window VS Code is retrying. A window
-	// that never connected is not one, and waits CONNECTING_TICKS regardless.
+	// that never connected is not one, and does not wait on it at all.
 	const config: Config = { ...CONFIG, graceTicks: 0 };
 
 	const { actions } = await run(CONNECTED, probes({ health: 'unhealthy' }), 3, config);

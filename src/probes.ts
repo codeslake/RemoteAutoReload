@@ -23,9 +23,17 @@ export function sshTarget(): SshTarget | undefined {
 	return sshTargetFromAuthority(remoteFolder()?.authority);
 }
 
-/** The window's first remote folder, which is both the probe target and the host. */
+/**
+ * The window's first remote folder, which is both the probe target and the host.
+ *
+ * Falls back to a remote `.code-workspace` file: this extension also activates
+ * as the resolve starts, and a workspace whose file lives on the remote may not
+ * have listed its folders yet. The file's URI carries the same authority.
+ */
 function remoteFolder(): vscode.Uri | undefined {
-	return vscode.workspace.workspaceFolders?.find(f => f.uri.scheme === 'vscode-remote')?.uri;
+	const folder = vscode.workspace.workspaceFolders?.find(f => f.uri.scheme === 'vscode-remote')?.uri;
+	const file = vscode.workspace.workspaceFile;
+	return folder ?? (file?.scheme === 'vscode-remote' ? file : undefined);
 }
 
 /**
@@ -42,6 +50,10 @@ function remoteFolder(): vscode.Uri | undefined {
  * briefly unresponsive. VS Code says as much in its own log, and reading that as
  * a disconnect reloads windows that were working. So a timeout is `unknown`, not
  * `unhealthy`.
+ *
+ * A first connection still resolving is silence too, not a refusal: the provider
+ * joins every activation on `getRawEnvironment()`, so the call waits for the
+ * resolve to conclude. That is what makes activating on the resolve safe.
  */
 export async function checkHealth(timeoutMs: number): Promise<Health> {
 	const target = remoteFolder();

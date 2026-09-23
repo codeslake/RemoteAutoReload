@@ -23,10 +23,9 @@ export type State =
 	/**
 	 * The channel has not answered for `ticks` consecutive observations.
 	 *
-	 * `everConnected` is false when the window has not answered even once: its
-	 * first connection either failed, which VS Code treats as fatal and never
-	 * retries, or has not landed yet. The two are indistinguishable from here, so
-	 * such a window waits `CONNECTING_TICKS` rather than the reconnect grace.
+	 * `everConnected` is false when the window has not answered even once, which
+	 * means its very first resolve failed. VS Code treats that as fatal and never
+	 * retries, so there is nothing to wait for.
 	 */
 	| { kind: 'degraded'; ticks: number; everConnected: boolean }
 	/** A reload or a prompt has been issued. Terminal: nothing is issued twice. */
@@ -94,22 +93,6 @@ export interface Outcome {
 
 export const INITIAL: State = { kind: 'starting' };
 
-/**
- * Observations a never-connected window waits before reloading.
- *
- * A remote authority that is still resolving refuses `workspace.fs` exactly as a
- * dead one does, and this extension runs in the local extension host, which is
- * up about a second after the window opens — long before the connection it is
- * judging. Measured: a resolve that succeeds lands in ~9s, and one that fails is
- * not declared for ~32s. So a handful of observations tells the two apart, while
- * still deciding before VS Code itself gives up.
- *
- * Not the reconnect grace, which is for windows VS Code is actively retrying:
- * this window has nothing retrying it, so the wait is only as long as a
- * connection needs to arrive.
- */
-export const CONNECTING_TICKS = 4;
-
 /** Folds a user command into the state. Pure, so the caller cannot diverge from it. */
 export function applyCommand(_state: State, command: Command): State {
 	switch (command) {
@@ -165,31 +148,23 @@ export async function tick(state: State, probes: Probes, config: Config): Promis
 
 	// A window that has answered at least once is one VS Code will keep trying to
 	// reconnect, patiently and well, so the grace period is worth spending. A
-	// window that never answered has no such retry behind it, so it serves a much
-	// shorter wait — long enough only for a first connection to arrive.
+	// window that never answered failed its first resolve, which VS Code makes
+	// fatal and never retries: nothing to wait for.
 	//
-	// The error dialog is not what this races. It appears within about 30ms of
-	// this extension activating, so it is always already up; `window.dialogStyle:
-	// custom` is what lets the eventual reload clear it. See the README.
+	// A refusal here cannot be a first connection still on its way. Until the
+	// resolve concludes, VS Code parks every `vscode-remote` file call on it (the
+	// provider joins `getRawEnvironment()`), so an in-flight resolve reads as
+	// 'unknown' above and never reaches this line.
+	//
+	// The error dialog is not what this races: it is already up by the time the
+	// resolve has failed. `window.dialogStyle: custom` is what lets the reload
+	// clear it. See the README.
 	//
 	// `starting` means the very first observation is already unhealthy, so this
 	// window never connected at all. Anything else got here from `healthy`.
 	const everConnected = state.kind === 'degraded' ? state.everConnected : state.kind !== 'starting';
 	const ticks = (state.kind === 'degraded' ? state.ticks : 0) + 1;
-	if (!everConnected) {
-		// Nothing is retrying this window, so the reconnect grace does not apply —
-		// but the first connection may still be on its way, and one in flight
-		// refuses the probe exactly as a failed one does. Reloading on the first
-		// refusal cancels a connection that was about to succeed and drops the
-		// replacement window on top of a half-built one.
-		if (ticks <= CONNECTING_TICKS) {
-			return {
-				state: { kind: 'degraded', ticks, everConnected },
-				action: { kind: 'none' },
-				note: `not connected yet ${ticks}/${CONNECTING_TICKS + 1}, giving the first connection time to land`,
-			};
-		}
-	} else if (ticks <= config.graceTicks) {
+	if (everConnected && ticks <= config.graceTicks) {
 		return {
 			state: { kind: 'degraded', ticks, everConnected },
 			action: { kind: 'none' },

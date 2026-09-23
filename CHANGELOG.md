@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.3.1
+
+**Fixed: a `.code-workspace` window whose first connection failed was never
+reloaded.** In such a window VS Code runs no eager activation: `onStartupFinished`
+never fires, and unlike a folder window it does not restart the local extension
+host after the failure, which is how a folder window gets a second chance. So this
+extension never started, and "Could not establish connection" stayed up until
+someone clicked Reload. Measured over the retained logs: after a failed first
+connection, folder windows activated in 12 of 12 cases, workspace windows in 0 of 14.
+
+It now also activates on `onResolveRemoteAuthority:ssh-remote`, the one event that
+window does fire, and reads the host from the workspace file when the folders are
+not listed yet.
+
+**Removed the four-observation wait for a window that has not connected yet.** The
+0.3.0 entry below rests on a premise that is wrong: a first connection still
+resolving does not refuse `workspace.fs`. The `vscode-remote` provider joins every
+call on the resolve, so the call waits, times out as inconclusive, and the state is
+held, however long the resolve takes. Measured on a window activated this way: its
+first check at 10s read `no answer either way, holding state`. A refusal comes only
+once the resolve has failed, and then there is nothing to wait for.
+
 ## 0.3.0
 
 **Fixed: a window was reloaded a second time, one second after it came back.**

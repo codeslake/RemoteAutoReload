@@ -2,7 +2,7 @@
 	"name": "remote-auto-reload",
 	"displayName": "RemoteAutoReload",
 	"description": "Reloads a Remote-SSH window once its host is reachable again, so you stop clicking Retry after every VPN drop, sleep, and network change.",
-	"version": "0.3.0",
+	"version": "0.3.1",
 	"publisher": "codeslake",
 	"license": "MIT",
 	"icon": "icon.png",
@@ -30,7 +30,8 @@
 	],
 	"main": "./out/extension.js",
 	"activationEvents": [
-		"onStartupFinished"
+		"onStartupFinished",
+		"onResolveRemoteAuthority:ssh-remote"
 	],
 	"extensionKind": [
 		"ui"
